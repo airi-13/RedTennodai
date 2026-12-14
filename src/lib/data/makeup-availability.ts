@@ -1,0 +1,52 @@
+import { isValidMakeupDestinationSlot } from "@/lib/attendance-rules";
+import { getClosureForDate, resolveDayStatus } from "@/lib/data/announcements";
+import { getPeriodAvailabilityForDay, getPeriods } from "@/lib/data/periods";
+import { isIsoCalendarDate, jstInstant } from "@/lib/jst";
+import type { Period } from "@/lib/types";
+
+export type MakeupPeriod = Pick<Period, "id" | "name" | "start_time">;
+
+async function getMakeupDay(date: string): Promise<{ closed: boolean; periods: Period[] }> {
+  const closure = await getClosureForDate(date);
+  if (resolveDayStatus(date, closure ? [closure] : []) === "closed") {
+    return { closed: true, periods: [] };
+  }
+
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  const [availability, periods] = await Promise.all([
+    getPeriodAvailabilityForDay(weekday),
+    getPeriods(),
+  ]);
+  const openPeriodIds = new Set(availability.filter((slot) => slot.is_open).map((slot) => slot.period_id));
+  return { closed: false, periods: periods.filter((period) => openPeriodIds.has(period.id)) };
+}
+
+export async function listMakeupPeriods(date: string): Promise<MakeupPeriod[]> {
+  const { periods } = await getMakeupDay(date);
+  const now = Date.now();
+  return periods
+    .filter((period) => period.start_time && jstInstant(date, period.start_time) >= now)
+    .map(({ id, name, start_time }) => ({ id, name, start_time }));
+}
+
+export async function getMakeupDestinationError(
+  sourceDate: string,
+  date: string,
+  periodId: number,
+  now = new Date(),
+): Promise<string | null> {
+  if (!isIsoCalendarDate(sourceDate) || !isIsoCalendarDate(date)) return "振替日が正しくありません。";
+  try {
+    const { closed, periods } = await getMakeupDay(date);
+    if (closed) return "その日は休講です。別の日を選んでください。";
+    const period = periods.find((candidate) => candidate.id === periodId);
+    if (!period) return "そのコマは開講していません。別のコマを選んでください。";
+    if (!isValidMakeupDestinationSlot(sourceDate, date, period.start_time, now)) {
+      return "振替授業は現在時刻以降、元授業日の4週間後23:59までのコマを選択してください。";
+    }
+    return null;
+  } catch (error) {
+    console.error("Failed to check makeup availability:", error);
+    return "開講状況を確認できませんでした。時間をおいて再度お試しください。";
+  }
+}

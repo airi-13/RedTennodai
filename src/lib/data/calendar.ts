@@ -94,7 +94,7 @@ export async function buildStudentCalendar(params: {
   for (let d = 1; d <= daysInMonth; d++) {
     const date = new Date(year, month - 1, d);
     const iso = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    const status = resolveDayStatus(date, closures);
+    const status = resolveDayStatus(iso, closures);
     const weekday = date.getDay();
     const items: CalendarDayItem[] = [];
 
@@ -209,9 +209,8 @@ export async function buildAdminCalendar(
   const days: AdminCalendarDay[] = [];
 
   for (let d = 1; d <= daysInMonth; d++) {
-    const date = new Date(year, month - 1, d);
     const iso = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    const status = resolveDayStatus(date, closures);
+    const status = resolveDayStatus(iso, closures);
     const items: AdminCalendarDayItem[] = [];
 
     for (const c of closures.filter((c) => c.closure_date === iso)) {
