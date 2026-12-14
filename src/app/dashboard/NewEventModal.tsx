@@ -7,6 +7,7 @@ import type { CalendarEventVisibility } from "@/lib/data/calendar-events";
 import { createCalendarEventAction } from "@/app/admin-calendar/actions";
 import { createSchoolEventAction } from "@/app/admin-calendar/actions";
 import { createNoticeAction, createTodoAction, setClosureAction } from "@/app/admin-calendar/actions";
+import { StudentPicker } from "./StudentPicker";
 
 type Kind = "school_event" | "lesson" | "teacher" | "juku" | "closure" | "notice" | "todo";
 
@@ -75,10 +76,6 @@ export function NewEventModal({
     if (next === "lesson") setVisibility("selected");
     else if (next === "juku") setVisibility("all");
     else setVisibility("admin_only");
-  }
-
-  function toggleStudent(id: number) {
-    setStudentIds((prev) => (prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]));
   }
 
   const MAX_DATES = 62;
@@ -549,23 +546,7 @@ export function NewEventModal({
             kind !== "todo" &&
             kind !== "closure" &&
             (visibility === "selected" || (kind === "lesson" && visibility !== "all")) && (
-              <Field label="対象の生徒">
-                <div className="max-h-40 overflow-y-auto rounded-md border border-[var(--color-border)] p-2">
-                  {students.map((s) => (
-                    <label key={s.id} className="flex items-center gap-2 py-0.5 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={studentIds.includes(s.id)}
-                        onChange={() => toggleStudent(s.id)}
-                      />
-                      {s.name}
-                    </label>
-                  ))}
-                  {students.length === 0 && (
-                    <p className="text-xs text-[var(--color-ink-soft)]">生徒が登録されていません</p>
-                  )}
-                </div>
-              </Field>
+              <StudentPicker students={students} selectedIds={studentIds} onChange={setStudentIds} />
             )}
 
           {error && (
