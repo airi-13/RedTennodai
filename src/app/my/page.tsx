@@ -52,7 +52,7 @@ export default async function MyCalendarPage({
     return (
       <div className="space-y-3">
         <h1 className="font-display text-lg font-bold">{student.name}さんのカレンダー</h1>
-        <p className="text-sm" style={{ color: "var(--color-absent)" }}>
+        <p className="text-sm" style={{ color: "var(--color-error)" }}>
           カレンダーの読み込み中にエラーが発生しました。時間をおいて再度お試しください。改善しない場合は教室までご連絡ください。
         </p>
       </div>
