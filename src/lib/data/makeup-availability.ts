@@ -21,12 +21,23 @@ async function getMakeupDay(date: string): Promise<{ closed: boolean; periods: P
   return { closed: false, periods: periods.filter((period) => openPeriodIds.has(period.id)) };
 }
 
-export async function listMakeupPeriods(date: string): Promise<MakeupPeriod[]> {
+export async function listOpenMakeupPeriods(date: string): Promise<MakeupPeriod[]> {
+  if (!isIsoCalendarDate(date)) return [];
   const { periods } = await getMakeupDay(date);
+  return periods.map(({ id, name, start_time }) => ({ id, name, start_time }));
+}
+
+export async function isMakeupPeriodOpen(date: string, periodId: number): Promise<boolean> {
+  if (!isIsoCalendarDate(date)) return false;
+  const { closed, periods } = await getMakeupDay(date);
+  return !closed && periods.some((period) => period.id === periodId);
+}
+
+export async function listMakeupPeriods(date: string): Promise<MakeupPeriod[]> {
+  const periods = await listOpenMakeupPeriods(date);
   const now = new Date();
   return periods
-    .filter((period) => isAtLeastFiveMinutesAhead(date, period.start_time, now))
-    .map(({ id, name, start_time }) => ({ id, name, start_time }));
+    .filter((period) => isAtLeastFiveMinutesAhead(date, period.start_time, now));
 }
 
 export async function getMakeupDestinationError(
@@ -50,3 +61,4 @@ export async function getMakeupDestinationError(
     return "開講状況を確認できませんでした。時間をおいて再度お試しください。";
   }
 }
+
