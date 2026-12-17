@@ -10,10 +10,8 @@ import { MAKEUP_LESSON_NOTICE, isBeforeRegistrationDeadline } from "@/lib/attend
 const CALENDAR_COLORS = {
   present: "var(--color-present)",
   absent: "var(--color-absent)",
-  makeup: "var(--color-makeup)",
   school: "var(--color-school)",
   juku: "var(--color-juku)",
-  teacher: "var(--color-teacher)",
 } as const;
 
 function lessonLabel(item: Extract<CalendarDayItem, { type: "lesson" }>) {
@@ -23,8 +21,8 @@ function lessonLabel(item: Extract<CalendarDayItem, { type: "lesson" }>) {
     case "no_show": return `${base}(無断欠席)`;
     case "late": return `${base}(遅刻)`;
     case "makeup": return `${base}(振替済)`;
-    case "makeup_added": return `${base}(振替授業)`;
-    case "extra_added": return `${base}(単発授業)`;
+    case "makeup_added": return base;
+    case "extra_added": return base;
     default: return base;
   }
 }
@@ -33,9 +31,7 @@ function itemStyle(item: CalendarDayItem) {
   if (item.type === "announcement") return { background: CALENDAR_COLORS.juku, color: "white" };
   if (item.type === "school_event") return { background: CALENDAR_COLORS.school, color: "white" };
   if (item.type === "calendar_event") {
-    return item.eventType === "teacher"
-      ? { background: CALENDAR_COLORS.teacher, color: "white" }
-      : { background: CALENDAR_COLORS.juku, color: "white" };
+    return { background: CALENDAR_COLORS.juku, color: "white" };
   }
   if (item.type === "lesson" && item.status === "makeup_added" && item.makeupAttendanceStatus === "absent") {
     return { background: CALENDAR_COLORS.absent, color: "var(--color-ink)" };
@@ -45,13 +41,10 @@ function itemStyle(item: CalendarDayItem) {
     case "absent":
     case "no_show":
       return { background: CALENDAR_COLORS.absent, color: "var(--color-ink)" };
-    case "makeup":
-      return { background: "#B9B9B9", color: "white" };
     case "makeup_added":
     case "extra_added":
-      return { background: CALENDAR_COLORS.makeup, color: "white", border: "1.5px solid var(--color-makeup-border)" };
+    case "makeup":
     case "late":
-      return { background: "var(--color-late)", color: "white" };
     default:
       return { background: CALENDAR_COLORS.present, color: "white" };
   }
@@ -72,7 +65,7 @@ export function CalendarGrid({ year, month, days, periods }: { year: number; mon
   const next = month === 12 ? { y: year + 1, m: 1 } : { y: year, m: month + 1 };
   return <div className="rounded-lg border-2 border-[var(--color-ink)] bg-[var(--color-surface)] p-4">
     <div className="mb-3 flex items-center justify-center gap-4"><Link href={`/my?y=${prev.y}&m=${prev.m}`} className="rounded-full border border-[var(--color-ink)] px-2 py-0.5 text-sm">←</Link><span className="font-display font-bold">{monthLabel(year, month)}</span><Link href={`/my?y=${next.y}&m=${next.m}`} className="rounded-full border border-[var(--color-ink)] px-2 py-0.5 text-sm">→</Link></div>
-    <div className="mb-2 flex flex-wrap gap-3 text-[10px] text-[var(--color-ink-soft)]"><LegendDot color={CALENDAR_COLORS.present} label="通常授業" /><LegendDot color={CALENDAR_COLORS.absent} label="欠席" /><LegendDot color={CALENDAR_COLORS.makeup} label="単発授業・振替授業" /><LegendDot color={CALENDAR_COLORS.school} label="学校行事" /><LegendDot color={CALENDAR_COLORS.juku} label="塾のお知らせ・予定" /><LegendDot color={CALENDAR_COLORS.teacher} label="先生の予定" /></div>
+    <div className="mb-2 flex flex-wrap gap-3 text-[10px] text-[var(--color-ink-soft)]"><LegendDot color={CALENDAR_COLORS.present} label="授業予定" /><LegendDot color={CALENDAR_COLORS.absent} label="欠席" /><LegendDot color={CALENDAR_COLORS.school} label="学校行事" /><LegendDot color={CALENDAR_COLORS.juku} label="塾の予定" /></div>
     <div className="grid grid-cols-7 gap-1 text-center text-xs text-[var(--color-ink-soft)]">{["日", "月", "火", "水", "木", "金", "土"].map((d) => <div key={d}>{d}</div>)}{leadingBlanks.map((_, i) => <div key={`blank-${i}`} />)}{days.map((day) => <div key={day.date} className="min-h-[72px] rounded-md border border-[var(--color-border)] bg-white p-1 text-left" style={day.status === "closed" ? { background: "var(--color-accent-soft)" } : undefined}><div className="text-[10px] text-[var(--color-ink-soft)]">{Number(day.date.slice(-2))}{day.status === "closed" && <span className="ml-1 font-bold" style={{ color: "var(--color-accent-dark)" }}>休</span>}</div><div className="mt-0.5 space-y-0.5">{day.items.map((item, i) => <button key={i} onClick={() => setSelected({ date: day.date, item })} className="block w-full truncate rounded px-1 text-left text-[10px]" style={itemStyle(item)} title={item.type === "lesson" ? lessonLabel(item) : item.title}>{item.type === "lesson" ? lessonLabel(item) : item.title}</button>)}</div></div>)}</div>
     <p className="mt-2 text-[10px] text-[var(--color-ink-soft)]">タップして詳細を確認できます。</p>
     {selected?.item.type === "lesson" && <LessonModal selected={{ date: selected.date, item: selected.item }} periods={periods} onClose={() => setSelected(null)} />}
@@ -118,7 +111,7 @@ function LessonModal({ selected, periods, onClose }: { selected: { date: string;
       <Overlay onClose={onClose}>
         <ModalHeader date={date} item={item} onClose={onClose} />
         <p className="text-sm" style={{ color: "var(--color-accent)" }}>
-          先生が追加した単発の授業です。
+          授業予定です。
         </p>
         <p className="text-xs text-[var(--color-ink-soft)]">
           欠席する場合は教室まで直接ご連絡ください。
@@ -130,7 +123,7 @@ function LessonModal({ selected, periods, onClose }: { selected: { date: string;
 }
 
 function CalendarEventModal({ item, onClose }: { item: Extract<CalendarDayItem, { type: "calendar_event" }>; onClose: () => void }) {
-  const title = item.eventType === "teacher" ? "先生の予定" : "塾の予定";
+  const title = "塾の予定";
   return (
     <Overlay onClose={onClose}>
       <div className="flex items-start justify-between">

@@ -37,7 +37,7 @@ export type CalendarDayItem =
   | { type: "school_event"; title: string; note: string | null }
   | {
       type: "calendar_event";
-      eventType: "teacher" | "juku";
+      eventType: "juku";
       title: string;
       timeRange: string | null;
       note: string | null;
@@ -133,6 +133,7 @@ export async function buildStudentCalendar(params: {
     }
 
     for (const ev of calendarEvents.filter((ev) => ev.event_date === iso)) {
+      if (ev.event_type === "teacher") continue;
       if (ev.event_type === "lesson") {
         items.push({
           type: "lesson",
@@ -144,7 +145,7 @@ export async function buildStudentCalendar(params: {
       } else {
         items.push({
           type: "calendar_event",
-          eventType: ev.event_type,
+          eventType: "juku",
           title: ev.title,
           timeRange:
             ev.start_time && ev.end_time
