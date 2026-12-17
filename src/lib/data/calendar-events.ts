@@ -118,12 +118,14 @@ export async function listCalendarEventsForStudentMonth(
     supabase
       .from("calendar_events")
       .select("*, calendar_event_students!inner(attendance_status, student_id)")
+      .neq("event_type", "teacher")
       .gte("event_date", start)
       .lte("event_date", end)
       .eq("calendar_event_students.student_id", studentId),
     supabase
       .from("calendar_events")
       .select("*")
+      .neq("event_type", "teacher")
       .eq("visibility", "all")
       .gte("event_date", start)
       .lte("event_date", end),
