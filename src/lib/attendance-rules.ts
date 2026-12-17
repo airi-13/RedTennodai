@@ -27,6 +27,7 @@ export function isValidMakeupSourceSlot(targetDate: string, periodStartTime: str
 // 振替先は、現在時刻から5分以上先で、元の授業日から28日後の終わりまでのコマ。
 export function isValidMakeupDestinationSlot(targetDate: string, makeupDate: string, makeupPeriodStartTime: string | null, now: Date = new Date()): boolean {
   if (!isAtLeastFiveMinutesAhead(makeupDate, makeupPeriodStartTime, now)) return false;
+  if (!makeupPeriodStartTime) return false;
   const makeup = jstInstant(makeupDate, makeupPeriodStartTime);
   const latest = jstInstant(addDaysIso(targetDate, 29)) - 1;
   return makeup <= latest;
