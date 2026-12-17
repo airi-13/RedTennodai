@@ -1,7 +1,8 @@
 # RED教室 出欠管理システム
 
 Next.js + Supabase製。DBスキーマの詳細は、設計の説明が `docs/database-schema.md`、DDLが `docs/schema.sql`(初期スナップショット)と `supabase/migrations/`(以降の変更)にあります。
-管理者PASS：S0x6BHP1oqmx9fA9
+
+本番は [Render の red-attendance](https://red-attendance.onrender.com/) で運用しています。
 
 ## 構成
 
@@ -27,37 +28,31 @@ src/
 
 データ層(`lib/data/*`)と画面・Server Actions(`app/*`)を分離しているので、将来Supabase以外に切り替える場合は`lib/data/`の中身だけ差し替えればよい設計。
 
-## ローカルで動かす(基本的には使わない)
-
+## ローカル開発
 
 ```bash
 npm install
-cp .dev.vars.example .dev.vars
-# .dev.vars を編集し、SupabaseダッシュボードのSettings > API Keysから
-# Project URL / service_role key(またはsecret key) / publishable key をコピーする
-npm run dev
+cp .dev.vars.example .env.local
 ```
 
-`http://localhost:3000` を開くとログイン選択画面が表示される。
+`.env.local` に開発用の値を設定してから `npm run dev` を実行し、`http://localhost:3000` を開きます。
 
-## Cloudflare Workersへのデプロイ(推奨)
+## 本番デプロイ
 
-このプロジェクトは[OpenNext](https://opennext.js.org/cloudflare)経由でCloudflare Workers上で動作する(`wrangler.jsonc` / `open-next.config.ts`で設定済み)。ローカルでのビルド確認は以下で可能:
+Render の Node Web Service `red-attendance` は GitHub の `main` と連携しています。
 
-```bash
-npm run preview   # ビルドしてローカルでCloudflare環境をエミュレート起動
-```
+| 設定 | 値 |
+| --- | --- |
+| Build Command | `npm run build` |
+| Start Command | `npm run start` |
 
-実際のデプロイ(GitHub連携・自動デプロイ、ブラウザのみで完結):
+Render の Environment に以下の環境変数を設定します。値は GitHub にコミットしないでください。
 
-1. [Cloudflareダッシュボード](https://dash.cloudflare.com/) → 「Workers & Pages」→「Create application」→「Import a repository」
-2. GitHubアカウントを連携し、対象リポジトリ(RedTennodai)を選択
-3. ビルド設定:
-   - Build command: `npx opennextjs-cloudflare build`
-   - Deploy command: `npx wrangler deploy`
-4. 環境変数(Settings → Variables and Secrets)に `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_PUBLISHABLE_KEY` / `ADMIN_PASSWORD` をSecretとして登録
-5. Save and Deploy。以降はpushのたびに自動ビルド・デプロイされる
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `ADMIN_PASSWORD`
 
-## Renderへのデプロイ(従来の構成、参考)
+アプリが新しい DB スキーマを必要とする変更では、対応する `supabase/migrations/` の SQL を先に Supabase の SQL Editor で実行します。`main` に反映したら、Render の Deploys で該当コミットが Live になったことを確認します。この README の変更に SQL の実行は不要です。
 
-`npm run build` / `npm run start` はRenderでも引き続き動作する。Build Command / Start Commandをそのまま指定し、同じ環境変数を設定すればデプロイできる。
+Cloudflare Workers 向けの設定は `wrangler.jsonc` と `open-next.config.ts` にあります。
