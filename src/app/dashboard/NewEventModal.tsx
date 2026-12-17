@@ -9,6 +9,24 @@ import { createSchoolEventAction } from "@/app/admin-calendar/actions";
 import { createNoticeAction, createTodoAction, setClosureAction } from "@/app/admin-calendar/actions";
 
 type Kind = "school_event" | "lesson" | "teacher" | "juku" | "closure" | "notice" | "todo";
+const MAX_DATES = 62;
+
+function expandDateRange(from: string, to: string): { dates: string[]; error?: string } {
+  if (!from || !to) return { dates: [], error: "期間の開始日と終了日を入力してください。" };
+  if (from > to) return { dates: [], error: "終了日は開始日以降にしてください。" };
+
+  const [y1, m1, d1] = from.split("-").map(Number);
+  const [y2, m2, d2] = to.split("-").map(Number);
+  const end = Date.UTC(y2, m2 - 1, d2);
+  const dates: string[] = [];
+  for (let t = Date.UTC(y1, m1 - 1, d1); t <= end; t += 86400000) {
+    dates.push(new Date(t).toISOString().slice(0, 10));
+    if (dates.length > MAX_DATES) {
+      return { dates: [], error: `一度に追加できるのは${MAX_DATES}日までです。期間を分けてください。` };
+    }
+  }
+  return { dates };
+}
 
 const KIND_LABEL: Record<Kind, string> = {
   school_event: "学校行事",
@@ -81,8 +99,6 @@ export function NewEventModal({
     setStudentIds((prev) => (prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]));
   }
 
-  const MAX_DATES = 62;
-
   function addDate(value: string) {
     if (!value) return;
     setDates((prev) => (prev.includes(value) ? prev : [...prev, value].sort()));
@@ -95,27 +111,12 @@ export function NewEventModal({
   // 期間(開始日〜終了日)を1日ずつに展開して追加する。UTCで進めるのでタイムゾーンによるずれは起きない。
   function addRange() {
     setError(null);
-    if (!rangeFrom || !rangeTo) {
-      setError("期間の開始日と終了日を入力してください。");
+    const expanded = expandDateRange(rangeFrom, rangeTo);
+    if (expanded.error) {
+      setError(expanded.error);
       return;
     }
-    if (rangeFrom > rangeTo) {
-      setError("終了日は開始日以降にしてください。");
-      return;
-    }
-    const [y1, m1, d1] = rangeFrom.split("-").map(Number);
-    const [y2, m2, d2] = rangeTo.split("-").map(Number);
-    const end = Date.UTC(y2, m2 - 1, d2);
-    const expanded: string[] = [];
-    for (let t = Date.UTC(y1, m1 - 1, d1); t <= end; t += 86400000) {
-      expanded.push(new Date(t).toISOString().slice(0, 10));
-      if (expanded.length > MAX_DATES) break;
-    }
-    if (expanded.length > MAX_DATES) {
-      setError(`一度に追加できるのは${MAX_DATES}日までです。期間を分けてください。`);
-      return;
-    }
-    setDates((prev) => [...new Set([...prev, ...expanded])].sort());
+    setDates((prev) => [...new Set([...prev, ...expanded.dates])].sort());
     setRangeFrom("");
     setRangeTo("");
   }
@@ -140,11 +141,21 @@ export function NewEventModal({
       return;
     }
 
-    if (dates.length === 0) {
+    let registrationDates = dates;
+    if (rangeFrom || rangeTo) {
+      const expanded = expandDateRange(rangeFrom, rangeTo);
+      if (expanded.error) {
+        setError(expanded.error);
+        return;
+      }
+      registrationDates = [...new Set([...dates, ...expanded.dates])].sort();
+    }
+
+    if (registrationDates.length === 0) {
       setError("日付を1つ以上追加してください。");
       return;
     }
-    if (dates.length > MAX_DATES) {
+    if (registrationDates.length > MAX_DATES) {
       setError(`一度に登録できるのは${MAX_DATES}日までです。`);
       return;
     }
@@ -219,13 +230,13 @@ export function NewEventModal({
 
     startTransition(async () => {
       let done = 0;
-      for (const d of dates) {
+      for (const d of registrationDates) {
         try {
           await runOne(d);
           done++;
         } catch (e: any) {
           // 途中で失敗したら止める。ここまでに登録できた分はそのまま残る。
-          setError(`${done}/${dates.length}日分を登録した後、${d}でエラーになりました: ${e?.message ?? "登録に失敗しました"}`);
+          setError(`${done}/${registrationDates.length}日分を登録した後、${d}でエラーになりました: ${e?.message ?? "登録に失敗しました"}`);
           return;
         }
       }
@@ -313,7 +324,7 @@ export function NewEventModal({
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-ink-soft)]">
-                <span>期間で追加:</span>
+                <span>期間で追加(指定した期間だけで登録できます):</span>
                 <input
                   type="date"
                   value={rangeFrom}
@@ -605,3 +616,4 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
     </label>
   );
 }
+
