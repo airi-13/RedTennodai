@@ -11,6 +11,7 @@ import {
 import { addSchedule, replaceStudentSchedule } from "@/lib/data/schedules";
 import { supabase } from "@/lib/supabase";
 import { subjectCandidates, parseSchedule, periodNameVariants, needsEightyMinutes } from "@/lib/schedule-text-parser";
+import { calculateLessonCount } from "@/lib/lesson-count";
 import { requireAdmin } from "@/lib/admin-auth";
 
 const DAY_LABEL = ["日", "月", "火", "水", "木", "金", "土"];
@@ -61,6 +62,7 @@ async function buildScheduleRows(
   }
 
   const rows: { student_id: number; day_of_week: number; period_id: number; subject_id: number }[] = [];
+  const seenSlots = new Set<string>();
   let lessonIndex = 0; // 科目を順番に割り当てるための通し番号(コマのペア、または単独コマごとに1つ進む)
 
   for (const group of scheduleGroups) {
@@ -71,6 +73,14 @@ async function buildScheduleRows(
       if (!found) throw new Error(`授業コマ「${p}」を認識できません`);
       return found;
     });
+
+    for (const period of resolvedPeriods) {
+      const key = `${group.dayOfWeek}:${period.id}`;
+      if (seenSlots.has(key)) {
+        throw new Error(`${DAY_LABEL[group.dayOfWeek]}曜日の${period.name}コマが重複しています。同じ曜日・コマは1回だけ入力してください`);
+      }
+      seenSlots.add(key);
+    }
 
     if (eightyMinutes) {
       if (resolvedPeriods.length % 2 !== 0) {
@@ -113,7 +123,7 @@ type TableRow = {
 };
 
 // エラーの原因となった列を表側で赤く示すための識別子。
-export type TableRowField = "loginId" | "password" | "grade" | "birthdate" | "schedule";
+export type TableRowField = "loginId" | "password" | "grade" | "birthdate" | "schedule" | "lessonCount";
 
 export type TableRowResult = { loginId: string; ok: boolean; error?: string; field?: TableRowField };
 
@@ -174,6 +184,31 @@ export async function saveStudentsTableAction(rows: TableRow[]): Promise<TableRo
         .maybeSingle();
       if (findError) throw findError;
 
+      // 予定・学年・パスワード等を書き換える前にスケジュールを検証する。
+      // 授業数欄の入力値は使わず、授業コマと学年からサーバー側で再計算する。
+      const effectiveSchoolLevel = row.gradeText?.trim() || !existing ? schoolLevel : existing.school_level ?? null;
+      const effectiveGrade = row.gradeText?.trim() || !existing ? grade : existing.grade ?? null;
+      const eightyMinutes = needsEightyMinutes(effectiveSchoolLevel, effectiveGrade);
+      let preparedScheduleRows: Awaited<ReturnType<typeof buildScheduleRows>> = [];
+      if (row.subjectsText?.trim() || row.scheduleText?.trim()) {
+        const lessonCount = calculateLessonCount(row.scheduleText, eightyMinutes);
+        if (effectiveSchoolLevel === "中学生" && lessonCount === 0.5) {
+          throw new FieldError("中学生は授業数を1以上にしてください", "lessonCount");
+        }
+        try {
+          preparedScheduleRows = await buildScheduleRows(
+            existing?.id ?? 0,
+            row.subjectsText,
+            row.scheduleText,
+            subjects,
+            periods,
+            eightyMinutes
+          );
+        } catch (e: any) {
+          throw new FieldError(e.message, "schedule");
+        }
+      }
+
       if (!existing) {
         // 新規作成: 生徒IDに加えてPassも必須。
         if (!row.password?.trim()) {
@@ -191,20 +226,8 @@ export async function saveStudentsTableAction(rows: TableRow[]): Promise<TableRo
           loginId,
           password: row.password.trim(),
         });
-        try {
-          const scheduleRows = await buildScheduleRows(
-            student.id,
-            row.subjectsText,
-            row.scheduleText,
-            subjects,
-            periods,
-            needsEightyMinutes(schoolLevel, grade)
-          );
-          for (const s of scheduleRows) {
-            await addSchedule({ student_id: s.student_id, day_of_week: s.day_of_week, period_id: s.period_id, subject_id: s.subject_id });
-          }
-        } catch (e: any) {
-          throw new FieldError(e.message, "schedule");
+        for (const s of preparedScheduleRows) {
+          await addSchedule({ student_id: student.id, day_of_week: s.day_of_week, period_id: s.period_id, subject_id: s.subject_id });
         }
       } else {
         // 既存生徒の更新。生徒ID(login_id)は変更しない(表側でも読み取り専用にしている)。
@@ -228,26 +251,11 @@ export async function saveStudentsTableAction(rows: TableRow[]): Promise<TableRo
         }
 
         if (row.subjectsText?.trim() || row.scheduleText?.trim()) {
-          // 学年欄が空欄(変更なし)の場合、80分/40分授業の判定には現在の学年情報を使う
-          const effectiveSchoolLevel = row.gradeText?.trim() ? schoolLevel : existing.school_level ?? null;
-          const effectiveGrade = row.gradeText?.trim() ? grade : existing.grade ?? null;
-          try {
-            const scheduleRows = await buildScheduleRows(
-              existing.id,
-              row.subjectsText,
-              row.scheduleText,
-              subjects,
-              periods,
-              needsEightyMinutes(effectiveSchoolLevel, effectiveGrade)
-            );
-            // 変更は翌日以降のみ反映する(今日以前の予定は変えない)。変わらない行はそのまま残る。
-            await replaceStudentSchedule(
-              existing.id,
-              scheduleRows.map((r) => ({ day_of_week: r.day_of_week, period_id: r.period_id, subject_id: r.subject_id }))
-            );
-          } catch (e: any) {
-            throw new FieldError(e.message, "schedule");
-          }
+          // 変更は翌日以降のみ反映する(今日以前の予定は変えない)。変わらない行はそのまま残る。
+          await replaceStudentSchedule(
+            existing.id,
+            preparedScheduleRows.map((r) => ({ day_of_week: r.day_of_week, period_id: r.period_id, subject_id: r.subject_id }))
+          );
         }
       }
 
@@ -282,3 +290,4 @@ export async function deleteStudentAction(id: number) {
   revalidatePath("/attendance");
   revalidatePath("/my");
 }
+
