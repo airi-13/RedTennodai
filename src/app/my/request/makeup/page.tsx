@@ -78,7 +78,6 @@ export default async function MakeupRegisterPage() {
                         recordId={record.id}
                         minDate={todayIso}
                         maxDate={fourWeeksAfterSource}
-                        periods={periods ?? []}
                       />
                     )}
                   </div>

@@ -4,8 +4,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createAnonClient } from "@/lib/supabase-anon";
 import { supabase as adminSupabase } from "@/lib/supabase";
-import { isBeforeRegistrationDeadline, isValidMakeupSourceSlot, isValidMakeupDestinationSlot } from "@/lib/attendance-rules";
+import { isBeforeRegistrationDeadline, isValidMakeupSourceSlot } from "@/lib/attendance-rules";
 import { dayOfWeekFromDateString } from "@/lib/data/attendance";
+import { getMakeupDestinationError } from "@/lib/data/makeup-availability";
 import { activeOnOrFilter } from "@/lib/schedule-effective";
 import { findSlotConflict } from "@/lib/data/slot-conflicts";
 
@@ -84,10 +85,8 @@ export async function submitRequestAction(
     if (!isValidMakeupSourceSlot(targetDate, period?.start_time ?? null, now)) {
       return { error: "振替申請の元授業は、現在時刻から5分以上先の授業を選択してください。" };
     }
-    const { data: makeupPeriod } = await supabase.from("periods").select("start_time").eq("id", makeupPeriodId).maybeSingle();
-    if (!isValidMakeupDestinationSlot(targetDate, makeupDate, makeupPeriod?.start_time ?? null, now)) {
-      return { error: "振替授業は現在時刻以降、元授業日の4週間後23:59までのコマを選択してください。" };
-    }
+    const destinationError = await getMakeupDestinationError(targetDate, makeupDate, makeupPeriodId, now);
+    if (destinationError) return { error: destinationError };
     const slotConflict = await findSlotConflict(student.id, makeupDate, makeupPeriodId, {
       originDate: targetDate,
       originPeriodId: targetPeriodId,
@@ -282,11 +281,8 @@ export async function changeMakeupAction(
     .maybeSingle();
   if (!record || record.status !== "makeup") return { error: "この授業は振替登録されていません。" };
 
-  const { data: makeupPeriod } = await supabase.from("periods").select("start_time").eq("id", makeupPeriodId).maybeSingle();
-  const now = new Date();
-  if (!isValidMakeupDestinationSlot(targetDate, makeupDate, makeupPeriod?.start_time ?? null, now)) {
-    return { error: "振替授業は現在時刻以降、元授業日の4週間後23:59までのコマを選択してください。" };
-  }
+  const destinationError = await getMakeupDestinationError(targetDate, makeupDate, makeupPeriodId);
+  if (destinationError) return { error: destinationError };
   const slotConflict = await findSlotConflict(student.id, makeupDate, makeupPeriodId, { recordId: record.id });
   if (slotConflict) return { error: slotConflict };
 

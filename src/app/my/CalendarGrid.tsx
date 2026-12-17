@@ -1,11 +1,15 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import type { CalendarDay, CalendarDayItem } from "@/lib/data/calendar";
 import { submitRequestAction, cancelAbsenceAction, cancelMakeupAction, changeMakeupAction } from "@/app/my/request/actions";
 import { registerMakeupAction } from "@/app/my/request/makeup/actions";
 import { MAKEUP_LESSON_NOTICE, isBeforeRegistrationDeadline } from "@/lib/attendance-rules";
+import { addDaysIso, todayJst } from "@/lib/jst";
+import { MakeupDestinationFields } from "./MakeupDestinationFields";
+
+const makeupInputClass = "mt-1 w-full rounded-md border border-[var(--color-border)] px-2 py-1 text-sm";
 
 const CALENDAR_COLORS = {
   present: "var(--color-present)",
@@ -58,8 +62,6 @@ function itemStyle(item: CalendarDayItem) {
 }
 
 function monthLabel(year: number, month: number) { return `${year}年${month}月`; }
-function todayString() { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; }
-function fourWeeksAfter(dateStr: string) { const [y, m, d] = dateStr.split("-").map(Number); const dt = new Date(y, m - 1, d + 28); return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`; }
 function formatDateTime(date: string, start: string | null) { const [, m, d] = date.split("-").map(Number); return `${m}/${d} ${start ? start.slice(0, 5) : ""}〜`; }
 
 type SelectedItem = { date: string; item: CalendarDayItem };
@@ -96,7 +98,6 @@ function LessonModal({ selected, periods, onClose }: { selected: { date: string;
         sourceTime={formatDateTime(date, period?.start_time ?? null)}
         destinationTime={formatDateTime(item.transferToDate ?? date, destinationPeriod?.start_time ?? null)}
         currentMakeupDate={item.transferToDate ?? ""}
-        periods={periods}
         onClose={onClose}
       />
     );
@@ -126,7 +127,7 @@ function LessonModal({ selected, periods, onClose }: { selected: { date: string;
       </Overlay>
     );
   }
-  return <Overlay onClose={onClose}><ModalHeader date={date} item={item} onClose={onClose} /><NewRegistrationForm date={date} periodId={period?.id ?? ""} periods={periods} /></Overlay>;
+  return <Overlay onClose={onClose}><ModalHeader date={date} item={item} onClose={onClose} /><NewRegistrationForm date={date} periodId={period?.id ?? ""} /></Overlay>;
 }
 
 function CalendarEventModal({ item, onClose }: { item: Extract<CalendarDayItem, { type: "calendar_event" }>; onClose: () => void }) {
@@ -191,7 +192,6 @@ function AbsentStatusModal({
         <RegisterMakeupInlineForm
           date={date}
           recordId={item.attendanceRecordId}
-          periods={periods}
           onDone={onClose}
           onBack={() => setMode("view")}
         />
@@ -240,19 +240,16 @@ function AbsentStatusModal({
 function RegisterMakeupInlineForm({
   date,
   recordId,
-  periods,
   onDone,
   onBack,
 }: {
   date: string;
   recordId: number;
-  periods: { id: number; name: string; start_time: string | null }[];
   onDone: () => void;
   onBack: () => void;
 }) {
   const [state, formAction, isPending] = useActionState(registerMakeupAction, undefined);
-  const maxMakeup = fourWeeksAfter(date);
-  const today = todayString();
+  const today = todayJst();
 
   useEffect(() => {
     if (state?.success) onDone();
@@ -262,28 +259,11 @@ function RegisterMakeupInlineForm({
     <form action={formAction} className="space-y-3">
       <p className="font-bold">振替日を登録</p>
       <input type="hidden" name="recordId" value={recordId} />
-      <label className="block text-xs text-[var(--color-ink-soft)]">
-        振替日
-        <input
-          type="date"
-          name="makeupDate"
-          min={today}
-          max={maxMakeup}
-          required
-          className="mt-1 w-full rounded-md border border-[var(--color-border)] px-2 py-1 text-sm"
-        />
-      </label>
-      <label className="block text-xs text-[var(--color-ink-soft)]">
-        振替コマ
-        <select name="makeupPeriodId" required className="mt-1 w-full rounded-md border border-[var(--color-border)] px-2 py-1 text-sm">
-          <option value="">コマを選択</option>
-          {periods.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} {p.start_time?.slice(0, 5)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <MakeupDestinationFields
+        minDate={today}
+        maxDate={addDaysIso(date, 28)}
+        inputClassName={makeupInputClass}
+      />
       <p className="text-[10px] text-[var(--color-ink-soft)]">振替日は、欠席した授業日から4週間以内で選択できます。</p>
       {state?.error && (
         <p className="text-sm" style={{ color: "var(--color-error)" }}>
@@ -315,7 +295,6 @@ function MakeupStatusModal({
   sourceTime,
   destinationTime,
   currentMakeupDate,
-  periods,
   onClose,
 }: {
   date: string;
@@ -323,7 +302,6 @@ function MakeupStatusModal({
   sourceTime: string;
   destinationTime: string;
   currentMakeupDate: string;
-  periods: { id: number; name: string; start_time: string | null }[];
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<"view" | "change">("view");
@@ -343,7 +321,7 @@ function MakeupStatusModal({
   if (mode === "change") {
     return (
       <Overlay onClose={onClose}>
-        <ChangeMakeupForm date={date} periodId={periodId} currentMakeupDate={currentMakeupDate} periods={periods} onDone={onClose} onBack={() => setMode("view")} />
+        <ChangeMakeupForm date={date} periodId={periodId} currentMakeupDate={currentMakeupDate} onDone={onClose} onBack={() => setMode("view")} />
       </Overlay>
     );
   }
@@ -385,21 +363,16 @@ function ChangeMakeupForm({
   date,
   periodId,
   currentMakeupDate,
-  periods,
   onDone,
   onBack,
 }: {
   date: string;
   periodId: number | "";
   currentMakeupDate: string;
-  periods: { id: number; name: string; start_time: string | null }[];
   onDone: () => void;
   onBack: () => void;
 }) {
   const [state, formAction, isPending] = useActionState(changeMakeupAction, undefined);
-  const [makeupDate, setMakeupDate] = useState(currentMakeupDate);
-  const maxMakeup = fourWeeksAfter(date);
-  const today = todayString();
 
   // 変更に成功したら(エラーなしで結果が返ってきたら)カレンダーに戻る。
   useEffect(() => {
@@ -411,30 +384,14 @@ function ChangeMakeupForm({
       <p className="font-bold">振替先を変更</p>
       <input type="hidden" name="targetDate" value={date} />
       <input type="hidden" name="targetPeriodId" value={periodId} />
-      <label className="block text-xs text-[var(--color-ink-soft)]">
-        新しい振替日
-        <input
-          type="date"
-          name="makeupDate"
-          value={makeupDate}
-          onChange={(e) => setMakeupDate(e.target.value)}
-          min={today}
-          max={maxMakeup}
-          required
-          className="mt-1 w-full rounded-md border border-[var(--color-border)] px-2 py-1 text-sm"
-        />
-      </label>
-      <label className="block text-xs text-[var(--color-ink-soft)]">
-        新しい振替コマ
-        <select name="makeupPeriodId" required className="mt-1 w-full rounded-md border border-[var(--color-border)] px-2 py-1 text-sm">
-          <option value="">コマを選択</option>
-          {periods.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} {p.start_time?.slice(0, 5)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <MakeupDestinationFields
+        initialDate={currentMakeupDate}
+        minDate={todayJst()}
+        maxDate={addDaysIso(date, 28)}
+        dateLabel="新しい振替日"
+        periodLabel="新しい振替コマ"
+        inputClassName={makeupInputClass}
+      />
       {state?.error && (
         <p className="text-sm" style={{ color: "var(--color-error)" }}>
           {state.error}
@@ -461,9 +418,41 @@ function EventModal({ title, item, onClose }: { title: string; item: Extract<Cal
 function Overlay({ children, onClose }: { children: React.ReactNode; onClose: () => void }) { return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}><div className="w-full max-w-sm space-y-4 rounded-lg bg-white p-5" onClick={(e) => e.stopPropagation()}>{children}</div></div>; }
 function ModalHeader({ date, item, onClose }: { date: string; item: Extract<CalendarDayItem, { type: "lesson" }>; onClose: () => void }) { return <div className="flex items-start justify-between"><div><p className="font-display font-bold">{date}</p><p className="text-sm text-[var(--color-ink-soft)]">{item.periodLabel} {item.subject}</p></div><button onClick={onClose} className="text-[var(--color-ink-soft)]">✕</button></div>; }
 
-function NewRegistrationForm({ date, periodId, periods }: { date: string; periodId: number | ""; periods: { id: number; name: string; start_time: string | null }[] }) {
+function NewRegistrationForm({ date, periodId }: { date: string; periodId: number | "" }) {
   const [requestType, setRequestType] = useState<"absence" | "makeup">("absence");
-  const [makeupDate, setMakeupDate] = useState(""); const [makeupPeriodId, setMakeupPeriodId] = useState<number | "">(""); const [state, formAction, isPending] = useActionState(submitRequestAction, undefined); const maxMakeup = fourWeeksAfter(date); const today = todayString();
-  const availablePeriods = useMemo(() => { if (makeupDate !== today) return periods; const now = new Date(); return periods.filter((p) => { if (!p.start_time) return false; const [h, m] = p.start_time.split(":").map(Number); const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m); return start.getTime() >= now.getTime(); }); }, [makeupDate, periods, today]);
-  return <form action={formAction} className="space-y-3"><input type="hidden" name="targetDate" value={date} /><input type="hidden" name="targetPeriodId" value={periodId} /><div className="flex gap-4 text-sm"><label className="flex items-center gap-1"><input type="radio" name="requestType" value="absence" checked={requestType === "absence"} onChange={() => setRequestType("absence")} />欠席</label><label className="flex items-center gap-1"><input type="radio" name="requestType" value="makeup" checked={requestType === "makeup"} onChange={() => setRequestType("makeup")} />振替</label></div>{requestType === "makeup" && <div className="space-y-2"><label className="block text-xs text-[var(--color-ink-soft)]">振替授業</label><input type="date" name="makeupDate" value={makeupDate} onChange={(e) => setMakeupDate(e.target.value)} min={today} max={maxMakeup} required className="w-full rounded-md border border-[var(--color-border)] px-2 py-1 text-sm" /><select name="makeupPeriodId" value={makeupPeriodId} onChange={(e) => setMakeupPeriodId(e.target.value ? Number(e.target.value) : "")} required className="w-full rounded-md border border-[var(--color-border)] px-2 py-1 text-sm"><option value="">コマを選択</option>{availablePeriods.map((p) => <option key={p.id} value={p.id}>{p.name} {p.start_time?.slice(0, 5)}</option>)}</select></div>}<textarea name="reason" rows={2} placeholder="理由・連絡事項" className="w-full rounded-md border border-[var(--color-border)] px-2 py-1 text-sm" />{state?.error && <p className="text-sm" style={{ color: "var(--color-error)" }}>{state.error}</p>}<button type="submit" disabled={isPending || periodId === "" || (requestType === "makeup" && (!makeupDate || makeupPeriodId === ""))} className="w-full rounded-md py-2 text-sm font-medium text-white disabled:opacity-50" style={{ background: "var(--color-accent)" }}>申請</button><p className="text-[10px] text-[var(--color-ink-soft)]">授業開始5分前まで申請できます。</p></form>;
+  const [state, formAction, isPending] = useActionState(submitRequestAction, undefined);
+  return (
+    <form action={formAction} className="space-y-3">
+      <input type="hidden" name="targetDate" value={date} />
+      <input type="hidden" name="targetPeriodId" value={periodId} />
+      <div className="flex gap-4 text-sm">
+        <label className="flex items-center gap-1">
+          <input type="radio" name="requestType" value="absence" checked={requestType === "absence"} onChange={() => setRequestType("absence")} />
+          欠席
+        </label>
+        <label className="flex items-center gap-1">
+          <input type="radio" name="requestType" value="makeup" checked={requestType === "makeup"} onChange={() => setRequestType("makeup")} />
+          振替
+        </label>
+      </div>
+      <fieldset disabled={requestType !== "makeup"} hidden={requestType !== "makeup"} className="space-y-3">
+        <MakeupDestinationFields
+          minDate={todayJst()}
+          maxDate={addDaysIso(date, 28)}
+          inputClassName={makeupInputClass}
+        />
+      </fieldset>
+      <textarea name="reason" rows={2} placeholder="理由・連絡事項" className="w-full rounded-md border border-[var(--color-border)] px-2 py-1 text-sm" />
+      {state?.error && <p className="text-sm" style={{ color: "var(--color-error)" }}>{state.error}</p>}
+      <button
+        type="submit"
+        disabled={isPending || periodId === ""}
+        className="w-full rounded-md py-2 text-sm font-medium text-white disabled:opacity-50"
+        style={{ background: "var(--color-accent)" }}
+      >
+        申請
+      </button>
+      <p className="text-[10px] text-[var(--color-ink-soft)]">授業開始5分前まで申請できます。</p>
+    </form>
+  );
 }

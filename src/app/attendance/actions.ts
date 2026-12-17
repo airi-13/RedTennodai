@@ -6,6 +6,12 @@ import { setCalendarEventAttendance } from "@/lib/data/calendar-events";
 import { findSlotConflict } from "@/lib/data/slot-conflicts";
 import type { AttendanceStatus } from "@/lib/types";
 import { requireAdmin } from "@/lib/admin-auth";
+import { isMakeupPeriodOpen, listOpenMakeupPeriods, type MakeupPeriod } from "@/lib/data/makeup-availability";
+
+export async function getOpenMakeupPeriodsForAdmin(date: string): Promise<MakeupPeriod[]> {
+  await requireAdmin();
+  return listOpenMakeupPeriods(date);
+}
 
 export async function setAttendanceStatus(input: {
   studentId: number;
@@ -45,6 +51,9 @@ export async function setAttendanceStatus(input: {
     throw new Error("振替日と振替コマを指定してから振替を登録してください。");
   }
   if (input.status === "makeup" && input.makeupDate && input.makeupPeriodId) {
+    if (!(await isMakeupPeriodOpen(input.makeupDate, input.makeupPeriodId))) {
+      throw new Error("振替先は休講または受付対象外のコマです。別の日・コマを選んでください。");
+    }
     const conflict = await findSlotConflict(input.studentId, input.makeupDate, input.makeupPeriodId, {
       originDate: input.date,
       originPeriodId: input.periodId,
@@ -65,3 +74,4 @@ export async function setAttendanceStatus(input: {
   revalidatePath("/attendance");
   revalidatePath("/my");
 }
+

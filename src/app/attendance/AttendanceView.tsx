@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { AttendanceSlot, AttendanceStatus, Period, Subject } from "@/lib/types";
-import { setAttendanceStatus } from "./actions";
+import type { MakeupPeriod } from "@/lib/data/makeup-availability";
+import { getOpenMakeupPeriodsForAdmin, setAttendanceStatus } from "./actions";
 
 const DOW_LABEL = ["日", "月", "火", "水", "木", "金", "土"];
 
@@ -193,7 +194,37 @@ function StudentRow({
   const [makeupPeriodId, setMakeupPeriodId] = useState<number | "">(
     slot.makeupPeriodId ?? ""
   );
+  const [makeupPeriods, setMakeupPeriods] = useState<MakeupPeriod[]>([]);
+  const [makeupPeriodsLoaded, setMakeupPeriodsLoaded] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setMakeupPeriodsLoaded(false);
+    if (!makeupDate) {
+      setMakeupPeriods([]);
+      setMakeupPeriodsLoaded(true);
+      return () => { active = false; };
+    }
+    getOpenMakeupPeriodsForAdmin(makeupDate).then(
+      (available) => {
+        if (!active) return;
+        setMakeupPeriods(available);
+        setMakeupPeriodsLoaded(true);
+        setMakeupPeriodId((current) =>
+          current !== "" && !available.some((period) => period.id === current) ? "" : current
+        );
+      },
+      () => {
+        if (!active) return;
+        setMakeupPeriods([]);
+        setMakeupPeriodsLoaded(true);
+        setMakeupPeriodId("");
+        setErrorMsg("振替先の開講状況を読み込めませんでした。");
+      },
+    );
+    return () => { active = false; };
+  }, [makeupDate]);
 
   const dimmed = !isTransferAddition && status && DIMMED_STATUSES.includes(status);
   const options = isTransferAddition
@@ -330,8 +361,10 @@ function StudentRow({
             type="date"
             value={makeupDate}
             onChange={(e) => {
-              setMakeupDate(e.target.value);
-              apply("makeup", subjectId, e.target.value, makeupPeriodId);
+              const nextDate = e.target.value;
+              setMakeupDate(nextDate);
+              setMakeupPeriodId("");
+              apply("makeup", subjectId, nextDate, "");
             }}
             className="rounded-md border border-[var(--color-border)] px-2 py-1 text-xs"
           />
@@ -345,12 +378,15 @@ function StudentRow({
             className="rounded-md border border-[var(--color-border)] px-2 py-1 text-xs"
           >
             <option value="">コマ未指定</option>
-            {periods.map((p) => (
+            {makeupPeriods.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
           </select>
+          {makeupPeriodsLoaded && makeupPeriods.length === 0 && (
+            <span className="text-xs text-[var(--color-ink-soft)]">この日は受付中のコマがありません</span>
+          )}
           {makeupDate && makeupPeriodId !== "" && (
             <span className="text-xs" style={{ color: "var(--color-makeup)" }}>
               {makeupDate}の該当コマに「振替追加」として表示されます
@@ -361,3 +397,4 @@ function StudentRow({
     </li>
   );
 }
+

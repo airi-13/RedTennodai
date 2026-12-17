@@ -3,16 +3,9 @@
 import { createAnonClient } from "@/lib/supabase-anon";
 import { supabase as adminSupabase } from "@/lib/supabase";
 import { revalidatePath } from "next/cache";
+import { getMakeupDestinationError } from "@/lib/data/makeup-availability";
 import { findSlotConflict } from "@/lib/data/slot-conflicts";
-
-function parseDate(value: string) {
-  const date = new Date(`${value}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function toIso(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
+import { isIsoCalendarDate, todayJst } from "@/lib/jst";
 
 export async function registerMakeupAction(
   _prevState: { error?: string; success?: boolean } | undefined,
@@ -46,24 +39,19 @@ export async function registerMakeupAction(
   if (record.status !== "absent" && record.status !== "makeup") return { error: "この授業は振替登録の対象ではありません" };
   if (record.makeup_date || record.makeup_period_id) return { error: "この授業はすでに振替登録されています" };
 
-  const sourceDate = parseDate(record.date);
-  const destinationDate = parseDate(makeupDate);
-  if (!sourceDate || !destinationDate) return { error: "日付が正しくありません" };
-  const today = parseDate(toIso(new Date()))!;
-  if (destinationDate < today) {
+  const now = new Date();
+  if (!isIsoCalendarDate(makeupDate)) return { error: "日付が正しくありません" };
+  if (makeupDate < todayJst(now)) {
     return { error: "振替日は今日以降の日付を選択してください" };
   }
-  const maxDate = new Date(sourceDate);
-  maxDate.setDate(maxDate.getDate() + 28);
-  if (destinationDate < sourceDate || destinationDate > maxDate) {
-    return { error: "振替日は欠席日から4週間以内で選択してください" };
-  }
-  const slotConflict = await findSlotConflict(student.id, toIso(destinationDate), makeupPeriodId, { recordId: record.id });
+  const destinationError = await getMakeupDestinationError(record.date, makeupDate, makeupPeriodId, now);
+  if (destinationError) return { error: destinationError };
+  const slotConflict = await findSlotConflict(student.id, makeupDate, makeupPeriodId, { recordId: record.id });
   if (slotConflict) return { error: slotConflict };
 
   const { error } = await adminSupabase
     .from("attendance_records")
-    .update({ status: "makeup", makeup_date: toIso(destinationDate), makeup_period_id: makeupPeriodId })
+    .update({ status: "makeup", makeup_date: makeupDate, makeup_period_id: makeupPeriodId })
     .eq("id", record.id);
   if (error) return { error: `振替登録に失敗しました (${error.message})` };
 

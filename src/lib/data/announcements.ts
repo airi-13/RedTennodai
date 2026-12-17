@@ -58,6 +58,17 @@ export async function listClosuresForMonth(year: number, month: number): Promise
   return data ?? []
 }
 
+export async function getClosureForDate(date: string): Promise<Closure | null> {
+  const { data, error } = await supabase
+    .from('calendar_closures')
+    .select('closure_date, status, note')
+    .eq('closure_date', date)
+    .maybeSingle()
+
+  if (error) throw error
+  return data
+}
+
 // 休講/開講の例外を1日単位でトグル設定する(管理画面用)
 export async function setClosure(
   date: string,
@@ -78,17 +89,13 @@ export async function clearClosure(date: string): Promise<void> {
 // デフォルト休講日: 日曜・月曜。個別の休講(calendar_closures)で管理者が1日単位で例外設定できる。
 const DEFAULT_CLOSED_WEEKDAYS = [0, 1]
 
-export function isDefaultClosedWeekday(date: Date): boolean {
-  return DEFAULT_CLOSED_WEEKDAYS.includes(date.getDay())
-}
-
 // その日が最終的に「休講」か「開講」かを、デフォルトルール + 例外設定から判定する
 export function resolveDayStatus(
-  date: Date,
+  date: string,
   closures: Closure[],
 ): ClosureStatus {
-  const iso = date.toISOString().slice(0, 10)
-  const exception = closures.find((c) => c.closure_date === iso)
+  const exception = closures.find((c) => c.closure_date === date)
   if (exception) return exception.status
-  return isDefaultClosedWeekday(date) ? 'closed' : 'open'
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()
+  return DEFAULT_CLOSED_WEEKDAYS.includes(weekday) ? 'closed' : 'open'
 }
