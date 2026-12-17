@@ -260,7 +260,7 @@ function RegisterMakeupInlineForm({
       <p className="font-bold">振替日を登録</p>
       <input type="hidden" name="recordId" value={recordId} />
       <MakeupDestinationFields
-        minDate={date > today ? date : today}
+        minDate={today}
         maxDate={addDaysIso(date, 28)}
         inputClassName={makeupInputClass}
       />

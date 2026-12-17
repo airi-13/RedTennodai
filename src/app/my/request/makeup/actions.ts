@@ -44,9 +44,6 @@ export async function registerMakeupAction(
   if (makeupDate < todayJst(now)) {
     return { error: "振替日は今日以降の日付を選択してください" };
   }
-  if (makeupDate < record.date) {
-    return { error: "振替日は欠席日から4週間以内で選択してください" };
-  }
   const destinationError = await getMakeupDestinationError(record.date, makeupDate, makeupPeriodId, now);
   if (destinationError) return { error: destinationError };
   const slotConflict = await findSlotConflict(student.id, makeupDate, makeupPeriodId, { recordId: record.id });

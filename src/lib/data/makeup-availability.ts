@@ -1,7 +1,7 @@
-import { isValidMakeupDestinationSlot } from "@/lib/attendance-rules";
+import { isAtLeastFiveMinutesAhead, isValidMakeupDestinationSlot } from "@/lib/attendance-rules";
 import { getClosureForDate, resolveDayStatus } from "@/lib/data/announcements";
 import { getPeriodAvailabilityForDay, getPeriods } from "@/lib/data/periods";
-import { isIsoCalendarDate, jstInstant } from "@/lib/jst";
+import { isIsoCalendarDate } from "@/lib/jst";
 import type { Period } from "@/lib/types";
 
 export type MakeupPeriod = Pick<Period, "id" | "name" | "start_time">;
@@ -23,9 +23,9 @@ async function getMakeupDay(date: string): Promise<{ closed: boolean; periods: P
 
 export async function listMakeupPeriods(date: string): Promise<MakeupPeriod[]> {
   const { periods } = await getMakeupDay(date);
-  const now = Date.now();
+  const now = new Date();
   return periods
-    .filter((period) => period.start_time && jstInstant(date, period.start_time) >= now)
+    .filter((period) => isAtLeastFiveMinutesAhead(date, period.start_time, now))
     .map(({ id, name, start_time }) => ({ id, name, start_time }));
 }
 
@@ -42,7 +42,7 @@ export async function getMakeupDestinationError(
     const period = periods.find((candidate) => candidate.id === periodId);
     if (!period) return "そのコマは開講していません。別のコマを選んでください。";
     if (!isValidMakeupDestinationSlot(sourceDate, date, period.start_time, now)) {
-      return "振替授業は現在時刻以降、元授業日の4週間後23:59までのコマを選択してください。";
+      return "振替先は現在時刻から5分以上先で、欠席日から4週間以内のコマを選択してください。";
     }
     return null;
   } catch (error) {
