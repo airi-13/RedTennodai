@@ -1,13 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { calculateLessonCount } from "@/lib/lesson-count";
+import { needsEightyMinutes } from "@/lib/schedule-text-parser";
 
 // 生徒IDのみDB上必須(新規登録時はPassも必須)。それ以外は空欄でも登録できる。
 const COLUMNS = ["生徒ID", "性", "姓", "名", "ｾｲ", "ﾒｲ", "学校", "学年", "生年月日", "Pass", "授業科目", "授業数", "授業コマ", "備考"];
 const PASS_COL = 9;
 
 export type StudentStatus = "active" | "inactive";
-export type TableRowField = "loginId" | "password" | "grade" | "birthdate" | "schedule";
+export type TableRowField = "loginId" | "password" | "grade" | "birthdate" | "schedule" | "lessonCount";
 export type TableRowResult = { loginId: string; ok: boolean; error?: string; field?: TableRowField };
 
 const FIELD_COLUMN: Record<TableRowField, number> = {
@@ -16,6 +18,7 @@ const FIELD_COLUMN: Record<TableRowField, number> = {
   birthdate: 8,
   password: PASS_COL,
   schedule: 12,
+  lessonCount: 11,
 };
 
 type Props = {
@@ -35,6 +38,13 @@ const NEW_ROW_COUNT = 5;
 
 function emptyRow() {
   return Array(COLUMNS.length).fill("");
+}
+
+function autoLessonCount(row: string[]) {
+  const match = (row[7] ?? "").trim().match(/^(小|中|高)(\d+)$/);
+  const level = match ? ({ 小: "小学生", 中: "中学生", 高: "高校生" } as const)[match[1] as "小" | "中" | "高"] : null;
+  const count = calculateLessonCount(row[12], needsEightyMinutes(level, match ? Number(match[2]) : null));
+  row[11] = count == null ? "" : String(count);
 }
 
 function parseClipboard(text: string) {
@@ -60,7 +70,13 @@ export function SpreadsheetStudentEditor({ initialRows, initialRowIds, initialSt
   );
 
   function updateCell(r: number, c: number, value: string) {
-    setRows((current) => current.map((row, ri) => (ri === r ? Object.assign([...row, ...Array(COLUMNS.length - row.length).fill("")], { [c]: value }) : row)));
+    setRows((current) => current.map((row, ri) => {
+      if (ri !== r) return row;
+      const next = [...row, ...Array(COLUMNS.length - row.length).fill("")];
+      next[c] = value;
+      if (c === 7 || c === 12) autoLessonCount(next);
+      return next;
+    }));
     setMessage(null);
   }
 
@@ -74,6 +90,7 @@ export function SpreadsheetStudentEditor({ initialRows, initialRowIds, initialSt
         line.forEach((value, cc) => {
           if (c + cc < COLUMNS.length) next[target][c + cc] = value;
         });
+        autoLessonCount(next[target]);
       });
       return next;
     });
@@ -169,6 +186,7 @@ export function SpreadsheetStudentEditor({ initialRows, initialRowIds, initialSt
           <p className="mt-1 text-xs text-[var(--color-ink-soft)]">
             この表から追加・編集ができます。生徒IDは登録後は変更できません。Pass欄は空欄のままにすると変更されません(新規登録の行は必須。現在と同じ値を入力しても上書き登録されるだけでエラーにはなりません)。
             授業科目・授業コマの両方が空欄の行は、現在のスケジュールを維持します。授業科目・授業コマを変更した場合、定期スケジュールの変更は翌日以降の予定から反映されます(今日以前の予定は変わりません)。生徒ID(新規登録時はPassも)以外は未入力でも登録できます。
+            授業数は学年と授業コマから自動計算されます(80分授業は連続2コマで1回、40分授業は1コマで1回)。中学生は授業数1回以上が必要です。同じ曜日・コマの重複入力はエラーになります。
             一部の行でエラーがあっても、他の行はそのまま保存されます。退塾・削除は各行のボタンから即時に反映されます(保存ボタンは不要)。
           </p>
         </div>
@@ -208,7 +226,7 @@ export function SpreadsheetStudentEditor({ initialRows, initialRowIds, initialSt
                         value={row[c] ?? ""}
                         onChange={(e) => updateCell(r, c, e.target.value)}
                         placeholder={c === PASS_COL && isExisting ? "変更なし" : undefined}
-                        readOnly={isExisting && c === 0}
+                        readOnly={(isExisting && c === 0) || c === 11}
                         onPaste={(e) => {
                           if (e.clipboardData.getData("text").includes("\t") || e.clipboardData.getData("text").includes("\n")) {
                             e.preventDefault();
@@ -266,3 +284,4 @@ export function SpreadsheetStudentEditor({ initialRows, initialRowIds, initialSt
     </section>
   );
 }
+

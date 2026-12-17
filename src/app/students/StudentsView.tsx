@@ -8,7 +8,8 @@ import {
   deleteStudentAction,
 } from "./actions";
 import { SpreadsheetStudentEditor, type StudentStatus } from "./SpreadsheetStudentEditor";
-import { scheduleToText } from "@/lib/schedule-text-parser";
+import { needsEightyMinutes, scheduleToText } from "@/lib/schedule-text-parser";
+import { calculateLessonCount } from "@/lib/lesson-count";
 
 const SCHOOL_LEVEL_PREFIX: Record<string, string> = { 小学生: "小", 中学生: "中", 高校生: "高" };
 
@@ -48,6 +49,10 @@ export function StudentsView({
         const studentSchedules = schedulesByStudent.get(s.id) ?? [];
         const subjectNames = [...new Set(studentSchedules.map((sc) => subjectById.get(sc.subject_id)).filter(Boolean) as string[])];
         const gradeText = s.school_level && SCHOOL_LEVEL_PREFIX[s.school_level] && s.grade ? `${SCHOOL_LEVEL_PREFIX[s.school_level]}${s.grade}` : "";
+        const lessonCount = calculateLessonCount(
+          scheduleToText(studentSchedules, periodNameById),
+          needsEightyMinutes(s.school_level ?? null, s.grade ?? null)
+        );
         return [
           s.login_id ?? "",
           s.gender ?? "",
@@ -60,7 +65,7 @@ export function StudentsView({
           s.birthdate ?? "",
           "",
           subjectNames.join(","),
-          "",
+          lessonCount == null ? "" : String(lessonCount),
           scheduleToText(studentSchedules, periodNameById),
           s.note ?? "",
         ];
@@ -124,3 +129,4 @@ export function StudentsView({
     </div>
   );
 }
+
