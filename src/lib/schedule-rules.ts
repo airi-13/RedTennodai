@@ -13,3 +13,11 @@ export function isValidEightyMinutePair(
   const hi = Math.max(sortOrderA, sortOrderB);
   return lo % 2 === 1 && hi === lo + 1;
 }
+
+// 管理者入力では既存の2コマ組を維持し、余った1コマを捨てない。
+export function groupAdminScheduleSlots<T>(slots: T[], eightyMinutes: boolean): T[][] {
+  const size = eightyMinutes ? 2 : 1;
+  const groups: T[][] = [];
+  for (let i = 0; i < slots.length; i += size) groups.push(slots.slice(i, i + size));
+  return groups;
+}

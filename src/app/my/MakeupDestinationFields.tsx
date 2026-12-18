@@ -12,6 +12,8 @@ export function MakeupDestinationFields({
   dateLabel = "振替日",
   periodLabel = "振替コマ",
   inputClassName,
+  dateName = "makeupDate",
+  periodName = "makeupPeriodId",
   statusClassName = "text-xs text-[var(--color-ink-soft)]",
 }: {
   minDate: string;
@@ -20,6 +22,8 @@ export function MakeupDestinationFields({
   dateLabel?: string;
   periodLabel?: string;
   inputClassName: string;
+  dateName?: string;
+  periodName?: string;
   statusClassName?: string;
 }) {
   const [date, setDate] = useState(initialDate);
@@ -52,7 +56,7 @@ export function MakeupDestinationFields({
         {dateLabel}
         <input
           type="date"
-          name="makeupDate"
+          name={dateName}
           value={date}
           min={minDate}
           max={maxDate}
@@ -68,7 +72,7 @@ export function MakeupDestinationFields({
       <label className="block space-y-1 text-xs text-[var(--color-ink-soft)]">
         {periodLabel}
         <select
-          name="makeupPeriodId"
+          name={periodName}
           value={periodId}
           onChange={(event) => setPeriodId(event.target.value)}
           required
