@@ -1,3 +1,4 @@
+import { needsEightyMinutes } from "@/lib/schedule-text-parser";
 import { redirect } from "next/navigation";
 import { createAnonClient } from "@/lib/supabase-anon";
 import { buildStudentCalendar } from "@/lib/data/calendar";
@@ -24,7 +25,7 @@ export default async function MyCalendarPage({
 
   const { data: student } = await supabase
     .from("students")
-    .select("id, name, school_id")
+    .select("id, name, school_id, school_level, grade")
     .eq("auth_user_id", user.id)
     .maybeSingle();
 
@@ -79,7 +80,7 @@ export default async function MyCalendarPage({
         </div>
       )}
 
-      <CalendarGrid year={year} month={month} days={days} periods={periods ?? []} />
+      <CalendarGrid year={year} month={month} days={days} periods={periods ?? []} eightyMinutes={needsEightyMinutes(student.school_level, student.grade)} />
     </div>
   );
 }

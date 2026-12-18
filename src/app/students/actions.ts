@@ -11,8 +11,8 @@ import {
 import { addSchedule, replaceStudentSchedule } from "@/lib/data/schedules";
 import { supabase } from "@/lib/supabase";
 import { subjectCandidates, parseSchedule, periodNameVariants, needsEightyMinutes } from "@/lib/schedule-text-parser";
-import { calculateLessonCount } from "@/lib/lesson-count";
 import { requireAdmin } from "@/lib/admin-auth";
+import { groupAdminScheduleSlots } from "@/lib/schedule-rules";
 
 const DAY_LABEL = ["日", "月", "火", "水", "木", "金", "土"];
 
@@ -82,26 +82,13 @@ async function buildScheduleRows(
       seenSlots.add(key);
     }
 
-    if (eightyMinutes) {
-      if (resolvedPeriods.length % 2 !== 0) {
-        throw new Error(
-          `${DAY_LABEL[group.dayOfWeek]}曜日の授業コマが奇数個(${resolvedPeriods.length}個)です。80分授業は2コマ1組で入力してください(例: ①②)`
-        );
-      }
-      for (let i = 0; i + 1 < resolvedPeriods.length; i += 2) {
-        const subject = uniqueSubjects.length ? uniqueSubjects[lessonIndex % uniqueSubjects.length] : null;
-        if (!subject) continue;
-        rows.push({ student_id: studentId, day_of_week: group.dayOfWeek, period_id: resolvedPeriods[i].id, subject_id: subject.id });
-        rows.push({ student_id: studentId, day_of_week: group.dayOfWeek, period_id: resolvedPeriods[i + 1].id, subject_id: subject.id });
-        lessonIndex++;
-      }
-    } else {
-      for (const period of resolvedPeriods) {
-        const subject = uniqueSubjects.length ? uniqueSubjects[lessonIndex % uniqueSubjects.length] : null;
-        if (!subject) continue;
+    for (const lessonPeriods of groupAdminScheduleSlots(resolvedPeriods, eightyMinutes)) {
+      const subject = uniqueSubjects[lessonIndex % uniqueSubjects.length];
+      if (!subject) continue;
+      for (const period of lessonPeriods) {
         rows.push({ student_id: studentId, day_of_week: group.dayOfWeek, period_id: period.id, subject_id: subject.id });
-        lessonIndex++;
       }
+      lessonIndex++;
     }
   }
   return rows;
@@ -191,10 +178,6 @@ export async function saveStudentsTableAction(rows: TableRow[]): Promise<TableRo
       const eightyMinutes = needsEightyMinutes(effectiveSchoolLevel, effectiveGrade);
       let preparedScheduleRows: Awaited<ReturnType<typeof buildScheduleRows>> = [];
       if (row.subjectsText?.trim() || row.scheduleText?.trim()) {
-        const lessonCount = calculateLessonCount(row.scheduleText, eightyMinutes);
-        if (effectiveSchoolLevel === "中学生" && lessonCount === 0.5) {
-          throw new FieldError("中学生は授業数を1以上にしてください", "lessonCount");
-        }
         try {
           preparedScheduleRows = await buildScheduleRows(
             existing?.id ?? 0,

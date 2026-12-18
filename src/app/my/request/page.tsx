@@ -55,7 +55,7 @@ export default async function MyRequestPage({
 
       <section className="rounded-xl border p-5">
         <h2 className="font-medium">欠席・振替</h2>
-        <p className="mt-1 text-sm text-[var(--color-ink-soft)]">カレンダーから対象の授業を選んで申請してください。</p>
+        <p className="mt-1 text-sm text-[var(--color-ink-soft)]">カレンダーで日付を選び、対象のコマにチェックを入れて申請してください。</p>
         <Link href="/my" className="mt-3 inline-block rounded-md px-4 py-2 text-sm font-medium text-white" style={{ background: "var(--color-accent)" }}>
           カレンダーを開く
         </Link>
